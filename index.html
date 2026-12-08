@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PNG ל-SVG בשכבות</title>
+<meta name="claude:search" content="כלי להמרת תמונות PNG לקובץ SVG וקטורי, שבו כל צבע הופך לשכבה נפרדת. גוררים תמונה, בוחרים רמת דיוק ומספר צבעים, משווים בין המקור לווקטור עם מחוון, מסתירים או מוחקים שכבות ומורידים SVG שנפתח בשכבות באילוסטרייטור ובאינקסקייפ. מעין Image Trace או vectorizer בדפדפן.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise workshop tool, calm and exact, Hebrew RTL.
+   IDEA: a print shop's colour-separation table — one image split into stacked ink plates.
+   PICTURE: the live before/after compare stage with a draggable divider, plus the plate (layer) stack.
+   COLOUR and TYPE: white, black ink, concrete #d8d8d4 planes, safety yellow #ffe600 on the active control; Rubik.
+   LAYOUT: modest title, stage dominant, controls column beside it; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111,#f1f1ee);--mute:light-dark(#5d5d58,#a9a9a2);--plane:light-dark(#d8d8d4,#2a2a28);--line:light-dark(#c4c4bf,#3a3a37);--acc:#ffe600;--card:light-dark(#f3f3f0,#222220)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.band{padding-bottom:12px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;max-width:1320px;margin:auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:700;text-wrap:balance}
+.lede{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.acc{background:var(--acc);color:#111;border-color:#111}
+.btn:disabled{opacity:.4;cursor:default}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<header class="band">
+  <div>
+    <h1>PNG ל-SVG — כל צבע בשכבה משלו</h1>
+    <p class="lede">גררו תמונה, כוונו את הדיוק, והורידו קובץ וקטורי שנפתח בשכבות מסודרות באילוסטרייטור, אינקסקייפ או פיגמה.</p>
+  </div>
+  <div class="acts">
+    <label class="btn" for="file">בחירת תמונה</label>
+    <button class="btn acc" id="dl" disabled>הורדת SVG</button>
+    <button class="btn" id="copy" disabled>העתקת קוד</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;max-width:1320px;margin:auto;padding:0 max(4vw,16px) 32px}
+.stage{position:relative;background:var(--plane);border-radius:16px;min-height:420px;height:min(70vh,640px);overflow:hidden;touch-action:none;
+ background-image:linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%),linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%);background-size:20px 20px;background-position:0 0,10px 10px}
+.stage.drag{outline:4px dashed var(--acc);outline-offset:-10px}
+.view{position:absolute;inset:16px;display:grid;place-items:center}
+.view img,.view svg{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
+#vecWrap svg{width:100%;height:100%}
+#orig{clip-path:inset(0 0 0 var(--cut,50%))}
+.divider{position:absolute;top:0;bottom:0;left:var(--cut,50%);width:0;border-left:2px solid var(--acc);pointer-events:none}
+.divider span{position:absolute;top:50%;left:-22px;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:var(--acc);color:#111;display:grid;place-items:center;font-weight:700;box-shadow:0 2px 10px #0004}
+.tag{position:absolute;top:12px;padding:4px 10px;border-radius:999px;background:var(--bg);font-size:13px;font-weight:500}
+.tag.l{left:12px}.tag.r{right:12px}
+.busy{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent);font-weight:500}
+.busy.on{display:grid}
+.stats{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:10px;color:var(--mute);font-size:14px}
+.stats b{color:var(--ink);font-weight:500}
+.sample{font-size:13px;color:var(--mute)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.stage{height:56vh;min-height:300px}}
+</style>
+<main>
+<section>
+  <div class="stage" id="stage" aria-label="השוואה בין המקור לווקטור. גררו את הקו הצהוב">
+    <div class="view" id="vecWrap"></div>
+    <div class="view" id="orig"><img id="origImg" alt="התמונה המקורית"></div>
+    <div class="divider"><span aria-hidden="true">⇆</span></div>
+    <span class="tag l">SVG</span><span class="tag r">PNG מקורי</span>
+    <div class="busy" id="busy">ממיר לווקטור…</div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <p class="sample" id="sampleNote">מוצגת תמונת דוגמה — העלו PNG משלכם (גם גרירה או הדבקה עובדות).</p>
+  <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+</section>
+
+<style>
+aside{display:flex;flex-direction:column;gap:16px}
+.box{background:var(--card);border-radius:14px;padding:16px}
+.box h2{font-size:17px;margin:0 0 10px;font-weight:700}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.presets button{min-height:44px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px}
+.presets button[aria-pressed=true]{background:var(--acc);color:#111;border-color:#111;font-weight:500}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin-top:12px;font-size:14px}
+.row output{font-variant-numeric:tabular-nums;font-weight:500}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--ink);height:28px}
+.row small{grid-column:1/-1;color:var(--mute);font-size:13px;line-height:1.35}
+.chk{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:14px;min-height:32px}
+.chk input{width:20px;height:20px;accent-color:var(--ink)}
+select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);padding:0 8px}
+#layers{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}
+#layers li{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+#layers li.off{opacity:.45}
+.sw{width:28px;height:28px;border-radius:6px;border:1px solid var(--line)}
+#layers input{border:0;background:transparent;font-size:14px;width:100%;padding:4px;border-radius:6px}
+#layers input:focus{background:var(--bg)}
+.ib{width:36px;height:36px;border-radius:8px;border:0;background:transparent;cursor:pointer;font-size:15px}
+.ib:hover{background:var(--plane)}
+.lmeta{grid-column:2/-1;font-size:12px;color:var(--mute);margin-top:-6px}
+.empty{color:var(--mute);font-size:14px}
+</style>
+<aside>
+  <div class="box">
+    <h2>סוג התמונה</h2>
+    <div class="presets" id="presets"></div>
+  </div>
+  <div class="box">
+    <h2>כוונון</h2>
+    <div class="row"><label for="colors">מספר צבעים (שכבות)</label><output id="colorsO"></output><input type="range" id="colors" min="2" max="64"><small>יותר צבעים = נאמנות גבוהה יותר, יותר שכבות.</small></div>
+    <div class="row"><label for="detail">שמירת פרטים קטנים</label><output id="detailO"></output><input type="range" id="detail" min="0" max="10"><small>גבוה שומר נקודות זעירות; נמוך מנקה רעש.</small></div>
+    <div class="row"><label for="smooth">החלקת קווים</label><output id="smoothO"></output><input type="range" id="smooth" min="0" max="10"><small>נמוך = פינות חדות, גבוה = עקומות רכות.</small></div>
+    <div class="row"><label for="blur">טשטוש לפני מעקב</label><output id="blurO"></output><input type="range" id="blur" min="0" max="5"><small>עוזר בתמונות רועשות או דחוסות.</small></div>
+    <div class="row"><label for="up">הגדלה לפני מעקב</label><select id="up"><option value="1">ללא</option><option value="2">×2</option><option value="3">×3</option></select><small>משפר עקומות בתמונות קטנות; הקובץ נשאר בגודל המקורי.</small></div>
+    <label class="chk"><input type="checkbox" id="transp" checked> השמטת אזורים שקופים</label>
+    <label class="chk"><input type="checkbox" id="gap" checked> סגירת רווחים דקים בין שכבות</label>
+  </div>
+  <div class="box">
+    <h2>שכבות</h2>
+    <ul id="layers"><li class="empty">השכבות יופיעו כאן אחרי ההמרה.</li></ul>
+  </div>
+  <details class="box">
+    <summary><b>איך זה עובד?</b></summary>
+    <p style="font-size:14px;margin:.6em 0 0">PNG בנוי מפיקסלים, ו-SVG בנוי מצורות. הכלי מצמצם קודם את התמונה למספר צבעים קבוע (קוונטיזציה), ואז מוצא את קו המתאר של כל אזור בצבע אחיד ומתאר אותו בקווים ועקומות בזייה. כל צבע נשמר כקבוצה נפרדת עם סימון שכבה, ולכן תוכנות עיצוב מזהות אותו כשכבה. המעקב רץ כולו בדפדפן — התמונה לא נשלחת לשום מקום.</p>
+  </details>
+</aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/imagetracerjs@1.2.6/imagetracer_v1.2.6.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const PRESETS=[
+ {k:'logo',n:'לוגו / אייקון',v:{colors:6,detail:6,smooth:2,blur:0,up:2}},
+ {k:'illu',n:'איור',v:{colors:16,detail:7,smooth:4,blur:0,up:2}},
+ {k:'photo',n:'צילום מפורט',v:{colors:48,detail:9,smooth:5,blur:1,up:1}},
+ {k:'poster',n:'פוסטר',v:{colors:5,detail:3,smooth:7,blur:3,up:1}}
+];
+const S={img:null,name:'image',data:null,layers:[],w:0,h:0,svg:'',preset:'illu',timer:0};
+const hex=c=>'#'+[c.r,c.g,c.b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+$('presets').innerHTML=PRESETS.map(p=>`<button data-k="${p.k}" aria-pressed="false">${p.n}</button>`).join('');
+const ctl=['colors','detail','smooth','blur'];
+function applyPreset(k){
+  const p=PRESETS.find(x=>x.k===k);S.preset=k;
+  for(const c of ctl)$(c).value=p.v[c];$('up').value=p.v.up;
+  syncOut();
+  for(const b of $('presets').children)b.setAttribute('aria-pressed',b.dataset.k===k);
+}
+function syncOut(){for(const c of ctl)$(c+'O').textContent=$(c).value}
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;applyPreset(b.dataset.k);schedule()});
+for(const c of ctl)$(c).addEventListener('input',()=>{syncOut();for(const b of $('presets').children)b.setAttribute('aria-pressed','false');schedule(350)});
+for(const c of ['up','transp','gap'])$(c).addEventListener('change',()=>schedule());
+
+function schedule(ms=60){clearTimeout(S.timer);if(!S.img)return;$('busy').classList.add('on');S.timer=setTimeout(trace,ms)}
+
+function options(){
+  const d=+$('detail').value,sm=+$('smooth').value,b=+$('blur').value;
+  const fine=sm/10;
+  return {ltres:0.2+fine*3,qtres:0.2+fine*3,pathomit:Math.round((10-d)*2.4),rightangleenhance:sm<4,
+    colorsampling:2,numberofcolors:+$('colors').value,mincolorratio:0,colorquantcycles:4,layering:0,
+    strokewidth:0,linefilter:false,scale:1,roundcoords:2,viewbox:true,desc:false,lcpr:0,qcpr:0,
+    blurradius:b,blurdelta:b?40:20};
+}
+
+function trace(){
+  if(!window.ImageTracer){$('busy').textContent='ספריית ההמרה לא נטענה — רעננו את הדף';return}
+  const im=S.img,w=im.naturalWidth,h=im.naturalHeight;
+  let k=+$('up').value;
+  const MAXPX=2.2e6;
+  while(k>1&&w*k*h*k>MAXPX)k--;
+  let f=Math.min(1,Math.sqrt(MAXPX/(w*h)));
+  const tw=Math.max(1,Math.round(w*k*f)),th=Math.max(1,Math.round(h*k*f));
+  const cv=document.createElement('canvas');cv.width=tw;cv.height=th;
+  const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingQuality='high';cx.drawImage(im,0,0,tw,th);
+  const imgd=cx.getImageData(0,0,tw,th);
+  const o=options();
+  const td=ImageTracer.imagedataToTracedata(imgd,o);
+  const s=w/tw;
+  const layers=[];
+  td.layers.forEach((paths,li)=>{
+    const c=td.palette[li];
+    if($('transp').checked&&c.a<128)return;
+    let area=0,n=0,d='';
+    paths.forEach((p,pi)=>{
+      if(p.isholepath)return;
+      const str=ImageTracer.svgpathstring(td,li,pi,{...o,scale:s,roundcoords:-1});
+      const m=str.match(/ d="([^"]*)"/);if(!m)return;
+      d+=m[1].replace(/-?\d+\.\d+(e-?\d+)?/g,v=>String(+(+v).toFixed(2)));n++;
+      const bb=p.boundingbox;area+=(bb[2]-bb[0])*(bb[3]-bb[1]);
+    });
+    if(!n)return;
+    layers.push({c,hex:hex(c),a:+(c.a/255).toFixed(3),d,n,area,on:true,name:''});
+  });
+  layers.sort((a,b)=>b.area-a.area);
+  layers.forEach((l,i)=>l.name=`שכבה ${i+1} · ${l.hex}`);
+  S.layers=layers;S.w=w;S.h=h;
+  render();
+  $('busy').classList.remove('on');
+}
+
+function buildSvg(forExport){
+  const gap=$('gap').checked;
+  const g=S.layers.filter(l=>l.on||!forExport).map((l,i)=>{
+    const st=gap?` stroke="${l.hex}" stroke-width="${(S.w/1000+0.4).toFixed(2)}" stroke-linejoin="round"`:'';
+    const op=l.a<1?` opacity="${l.a}"`:'';
+    const vis=!forExport&&!l.on?' display="none"':'';
+    return `<g id="layer-${i+1}" inkscape:groupmode="layer" inkscape:label="${esc(l.name)}" data-name="${esc(l.name)}"${vis}>\n  <path fill="${l.hex}"${st}${op} fill-rule="evenodd" d="${l.d.trim()}"/>\n</g>`;
+  }).join('\n');
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${S.w}" height="${S.h}" viewBox="0 0 ${S.w} ${S.h}">\n${g}\n</svg>`;
+}
+
+function render(){
+  $('vecWrap').innerHTML=buildSvg(false);
+  S.svg=buildSvg(true);
+  const kb=new Blob([S.svg]).size/1024;
+  const paths=S.layers.reduce((t,l)=>t+(l.on?l.n:0),0);
+  const shown=S.layers.filter(l=>l.on).length;
+  $('stats').innerHTML=`<span>מקור: <b>${S.w}×${S.h}</b></span><span>שכבות: <b>${shown}</b></span><span>צורות: <b>${paths.toLocaleString('he')}</b></span><span>גודל SVG: <b>${kb<1024?kb.toFixed(0)+' KB':(kb/1024).toFixed(1)+' MB'}</b></span>`;
+  $('layers').innerHTML=S.layers.length?S.layers.map((l,i)=>`<li class="${l.on?'':'off'}" data-i="${i}">
+    <span class="sw" style="background:${l.hex}"></span>
+    <input value="${esc(l.name)}" aria-label="שם שכבה ${i+1}">
+    <button class="ib" data-a="eye" aria-label="${l.on?'הסתרה':'הצגה'}" title="${l.on?'הסתרה':'הצגה'}">${l.on?'◉':'○'}</button>
+    <button class="ib" data-a="del" aria-label="מחיקת שכבה" title="מחיקה">✕</button>
+    <span class="lmeta">${l.n} צורות${l.a<1?' · שקיפות '+Math.round(l.a*100)+'%':''}</span></li>`).join(''):'<li class="empty">לא נמצאו שכבות.</li>';
+  $('dl').disabled=$('copy').disabled=!shown;
+}
+$('layers').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const i=+b.closest('li').dataset.i;
+  if(b.dataset.a==='eye')S.layers[i].on=!S.layers[i].on;else S.layers.splice(i,1);
+  render();
+});
+$('layers').addEventListener('change',e=>{
+  if(e.target.tagName!=='INPUT')return;
+  const i=+e.target.closest('li').dataset.i;S.layers[i].name=e.target.value.trim()||S.layers[i].name;
+  S.svg=buildSvg(true);
+});
+
+/* compare divider */
+const stage=$('stage');
+function setCut(x){const r=stage.getBoundingClientRect();const p=Math.min(100,Math.max(0,(x-r.left)/r.width*100));stage.style.setProperty('--cut',p+'%')}
+let dragging=false;
+stage.addEventListener('pointerdown',e=>{dragging=true;stage.setPointerCapture(e.pointerId);setCut(e.clientX)});
+stage.addEventListener('pointermove',e=>{if(dragging)setCut(e.clientX)});
+stage.addEventListener('pointerup',()=>dragging=false);
+
+/* loading images */
+function loadFile(f){
+  if(!f||!f.type.startsWith('image/'))return;
+  S.name=f.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N} ._-]/gu,'')||'image';
+  loadUrl(URL.createObjectURL(f),false);
+}
+function loadUrl(url,sample){
+  const im=new Image();
+  im.onload=()=>{S.img=im;$('origImg').src=url;$('sampleNote').style.display=sample?'':'none';schedule()};
+  im.src=url;
+}
+$('file').addEventListener('change',e=>loadFile(e.target.files[0]));
+stage.addEventListener('dragover',e=>{e.preventDefault();stage.classList.add('drag')});
+stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
+stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drag');loadFile(e.dataTransfer.files[0])});
+document.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(it)loadFile(it.getAsFile())});
+
+/* export */
+let downloads=null;
+if(window.claude&&claude.use)claude.use('downloads').then(d=>downloads=d).catch(()=>{});
+$('dl').addEventListener('click',async()=>{
+  const name=S.name+'.svg';
+  try{
+    if(downloads){await downloads.save({filename:name,data:new Blob([S.svg],{type:'image/svg+xml'})});return}
+  }catch(err){if(err&&/declin|cancel|abort/i.test(String(err.code||err.message)))return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([S.svg],{type:'image/svg+xml'}));a.download=name;a.click();
+});
+$('copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(S.svg);$('copy').textContent='הועתק ✓'}catch{$('copy').textContent='ההעתקה נחסמה'}
+  setTimeout(()=>$('copy').textContent='העתקת קוד',1800);
+});
+
+/* sample image */
+function sample(){
+  const c=document.createElement('canvas');c.width=480;c.height=360;const x=c.getContext('2d');
+  const sky=x.createLinearGradient(0,0,0,240);sky.addColorStop(0,'#7cc4e8');sky.addColorStop(1,'#d9f0f7');x.fillStyle=sky;x.fillRect(0,0,480,360);
+  x.fillStyle='#ffd23f';x.beginPath();x.arc(370,90,46,0,7);x.fill();
+  x.fillStyle='#5a8f4e';x.beginPath();x.moveTo(0,250);x.quadraticCurveTo(120,150,250,240);x.quadraticCurveTo(360,170,480,230);x.lineTo(480,360);x.lineTo(0,360);x.fill();
+  x.fillStyle='#2f5d3a';x.beginPath();x.moveTo(0,300);x.quadraticCurveTo(200,230,480,310);x.lineTo(480,360);x.lineTo(0,360);x.fill();
+  x.fillStyle='#c0392b';x.fillRect(90,215,70,55);x.fillStyle='#7b241c';x.beginPath();x.moveTo(80,218);x.lineTo(125,180);x.lineTo(170,218);x.fill();
+  x.fillStyle='#fff';x.beginPath();x.ellipse(150,70,44,18,0,0,7);x.ellipse(185,62,30,16,0,0,7);x.fill();
+  S.name='sample';loadUrl(c.toDataURL('image/png'),true);
+}
+applyPreset('illu');
+if(document.readyState==='complete')sample();else addEventListener('load',sample);
+}
+</script>
+</body>
+</html>
