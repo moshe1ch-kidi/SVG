@@ -116,7 +116,7 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
     <div class="row"><label for="smooth">החלקת קווים</label><output id="smoothO"></output><input type="range" id="smooth" min="0" max="10"><small>נמוך = פינות חדות, גבוה = עקומות רכות.</small></div>
     <div class="row"><label for="blur">טשטוש לפני מעקב</label><output id="blurO"></output><input type="range" id="blur" min="0" max="5"><small>עוזר בתמונות רועשות או דחוסות.</small></div>
     <div class="row"><label for="up">הגדלה לפני מעקב</label><select id="up"><option value="1">ללא</option><option value="2">×2</option><option value="3">×3</option></select><small>משפר עקומות בתמונות קטנות; הקובץ נשאר בגודל המקורי.</small></div>
-    <label class="chk"><input type="checkbox" id="transp" checked> השמטת אזורים שקופים</label>
+    <label class="chk"><input type="checkbox" id="transp"> הוספת רקע לבן (כבוי = רקע שקוף)</label>
     <label class="chk"><input type="checkbox" id="gap" checked> סגירת רווחים דקים בין שכבות</label>
   </div>
   <div class="box">
@@ -180,12 +180,22 @@ function trace(){
   const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingQuality='high';cx.drawImage(im,0,0,tw,th);
   const imgd=cx.getImageData(0,0,tw,th);
   const o=options();
+  /* transparency: make every pixel fully transparent or fully opaque, and give
+     the transparent pixels their own palette slot so they never merge into a colour */
+  const D=imgd.data,opq=[];
+  for(let i=0;i<D.length;i+=4){if(D[i+3]<128){D[i]=D[i+1]=D[i+2]=D[i+3]=0}else{D[i+3]=255;opq.push(i)}}
+  if(opq.length<D.length/4&&opq.length){
+    const n=Math.max(1,o.numberofcolors-1),pal=[{r:0,g:0,b:0,a:0}];
+    for(let j=0;j<n;j++){const i=opq[Math.floor((j+.5)*opq.length/n)];pal.push({r:D[i],g:D[i+1],b:D[i+2],a:255})}
+    o.pal=pal;
+  }
   const td=ImageTracer.imagedataToTracedata(imgd,o);
   const s=w/tw;
   const layers=[];
   td.layers.forEach((paths,li)=>{
     const c=td.palette[li];
-    if($('transp').checked&&c.a<128)return;
+    if(c.a<128)return;
+    c.a=255;
     let area=0,n=0,d='';
     paths.forEach((p,pi)=>{
       if(p.isholepath)return;
@@ -199,6 +209,7 @@ function trace(){
   });
   layers.sort((a,b)=>b.area-a.area);
   layers.forEach((l,i)=>l.name=`שכבה ${i+1} · ${l.hex}`);
+  if($('transp').checked)layers.unshift({c:{r:255,g:255,b:255,a:255},hex:'#FFFFFF',a:1,d:`M0 0H${w}V${h}H0Z`,n:1,area:w*h,on:true,name:'רקע לבן'});
   S.layers=layers;S.w=w;S.h=h;
   render();
   $('busy').classList.remove('on');
