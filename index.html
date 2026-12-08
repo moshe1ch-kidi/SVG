@@ -116,6 +116,9 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
     <div class="row"><label for="smooth">החלקת קווים</label><output id="smoothO"></output><input type="range" id="smooth" min="0" max="10"><small>נמוך = פינות חדות, גבוה = עקומות רכות.</small></div>
     <div class="row"><label for="blur">טשטוש לפני מעקב</label><output id="blurO"></output><input type="range" id="blur" min="0" max="5"><small>עוזר בתמונות רועשות או דחוסות.</small></div>
     <div class="row"><label for="up">הגדלה לפני מעקב</label><select id="up"><option value="1">ללא</option><option value="2">×2</option><option value="3">×3</option></select><small>משפר עקומות בתמונות קטנות; הקובץ נשאר בגודל המקורי.</small></div>
+    <label class="chk"><input type="checkbox" id="rmbg"> הסרת רקע אחיד (למשל לבן)</label>
+    <div class="row" id="tolRow"><label for="tol">רגישות הסרת הרקע</label><output id="tolO"></output><input type="range" id="tol" min="5" max="90" value="40"><small>מוחק את צבע הרקע מהשוליים פנימה, עד קו המתאר. העלו אם נשארת הילה בהירה.</small></div>
+    <p class="sample" id="bgNote" hidden style="margin:6px 0 0">זוהה רקע אטום בתמונה — ההסרה הופעלה אוטומטית.</p>
     <label class="chk"><input type="checkbox" id="transp"> הוספת רקע לבן (כבוי = רקע שקוף)</label>
     <label class="chk"><input type="checkbox" id="gap" checked> סגירת רווחים דקים בין שכבות</label>
   </div>
@@ -183,6 +186,7 @@ function trace(){
   /* transparency: make every pixel fully transparent or fully opaque, and give
      the transparent pixels their own palette slot so they never merge into a colour */
   const D=imgd.data,opq=[];
+  if($('rmbg').checked)removeBg(D,tw,th,+$('tol').value);
   for(let i=0;i<D.length;i+=4){if(D[i+3]<128){D[i]=D[i+1]=D[i+2]=D[i+3]=0}else{D[i+3]=255;opq.push(i)}}
   if(opq.length<D.length/4&&opq.length){
     const n=Math.max(1,o.numberofcolors-1),pal=[{r:0,g:0,b:0,a:0}];
@@ -213,6 +217,28 @@ function trace(){
   S.layers=layers;S.w=w;S.h=h;
   render();
   $('busy').classList.remove('on');
+}
+
+/* magic-wand from the borders: clear every pixel connected to the edge whose colour is close to the edge colour */
+function cornerColor(D,w,h){
+  const pts=[0,w-1,(h-1)*w,(h-1)*w+w-1],c=[0,0,0];
+  for(const p of pts)for(let k=0;k<3;k++)c[k]+=D[p*4+k]/4;
+  const spread=Math.max(...pts.map(p=>Math.max(...[0,1,2].map(k=>Math.abs(D[p*4+k]-c[k])))));
+  const opaque=pts.every(p=>D[p*4+3]>250);
+  return {c,spread,opaque};
+}
+function removeBg(D,w,h,tol){
+  const {c}=cornerColor(D,w,h),N=w*h,seen=new Uint8Array(N),q=new Int32Array(N);let qh=0,qt=0;
+  const near=(p,t)=>{const i=p*4;return D[i+3]<128||(Math.abs(D[i]-c[0])<=t&&Math.abs(D[i+1]-c[1])<=t&&Math.abs(D[i+2]-c[2])<=t)};
+  const push=p=>{if(!seen[p]&&near(p,tol)){seen[p]=1;q[qt++]=p}};
+  for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}
+  for(let y=0;y<h;y++){push(y*w);push(y*w+w-1)}
+  while(qh<qt){const p=q[qh++],x=p%w;if(x>0)push(p-1);if(x<w-1)push(p+1);if(p>=w)push(p-w);if(p<N-w)push(p+w)}
+  for(let p=0;p<N;p++)if(seen[p])D[p*4+3]=0;
+  /* one extra ring to eat the light anti-aliased halo */
+  const t2=Math.min(255,tol*1.8);
+  for(let p=0;p<N;p++){if(seen[p])continue;const x=p%w;
+    if(((x>0&&seen[p-1])||(x<w-1&&seen[p+1])||(p>=w&&seen[p-w])||(p<N-w&&seen[p+w]))&&near(p,t2))D[p*4+3]=0}
 }
 
 function buildSvg(forExport){
@@ -279,9 +305,20 @@ function loadFile(f){
 }
 function loadUrl(url,sample){
   const im=new Image();
-  im.onload=()=>{S.img=im;$('origImg').src=url;fit();$('sampleNote').style.display=sample?'':'none';schedule()};
+  im.onload=()=>{S.img=im;$('origImg').src=url;fit();autoBg(im,sample);$('sampleNote').style.display=sample?'':'none';schedule()};
   im.src=url;
 }
+function autoBg(im,sample){
+  const w=Math.min(im.naturalWidth,400),h=Math.max(1,Math.round(im.naturalHeight*w/im.naturalWidth));
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.drawImage(im,0,0,w,h);
+  const {spread,opaque}=cornerColor(cx.getImageData(0,0,w,h).data,w,h);
+  const on=!sample&&opaque&&spread<24;
+  $('rmbg').checked=on;$('bgNote').hidden=!on;syncTol();
+}
+function syncTol(){$('tolO').textContent=$('tol').value;$('tolRow').style.display=$('rmbg').checked?'':'none'}
+$('rmbg').addEventListener('change',()=>{$('bgNote').hidden=true;syncTol();schedule()});
+$('tol').addEventListener('input',()=>{syncTol();schedule(350)});
+syncTol();
 $('file').addEventListener('change',e=>loadFile(e.target.files[0]));
 stage.addEventListener('dragover',e=>{e.preventDefault();stage.classList.add('drag')});
 stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
