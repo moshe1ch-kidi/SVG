@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PNG ל-SVG בשכבות</title>
-<meta name="claude:search" content="כלי להמרת תמונות PNG לקובץ SVG וקטורי, שבו כל צבע הופך לשכבה נפרדת. גוררים תמונה, בוחרים רמת דיוק ומספר צבעים, משווים בין המקור לווקטור עם מחוון, מסתירים או מוחקים שכבות ומורידים SVG שנפתח בשכבות באילוסטרייטור ובאינקסקייפ. מעין Image Trace או vectorizer בדפדפן.">
+<meta name="claude:search" content="כלי להמרת תמונות PNG לקובץ SVG וקטורי, שבו כל צבע הופך לשכבה נפרדת. גוררים תמונה, בוחרים רמת דיוק ומספר צבעים, משווים בין המקור לווקטור עם מחוון, מסתירים או מוחקים שכבות ובוחרים שכבות לפי צבע או לפי אובייקט (כל דמות בנפרד), ומורידים SVG שנפתח בשכבות באילוסטרייטור ובאינקסקייפ. מעין Image Trace או vectorizer בדפדפן.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -103,6 +103,10 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
 .ib:hover{background:var(--plane)}
 .lmeta{grid-column:2/-1;font-size:12px;color:var(--mute);margin-top:-6px}
 .empty{color:var(--mute);font-size:14px}
+#layers li:has(.th){grid-template-columns:44px minmax(0,1fr) auto auto}
+.th{width:44px;height:44px;background:var(--bg);padding:3px}
+.dots{display:inline-flex;gap:2px;vertical-align:middle;margin-inline-start:4px}
+.dots i{width:9px;height:9px;border-radius:2px;border:1px solid var(--line)}
 </style>
 <aside>
   <div class="box">
@@ -124,11 +128,16 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
   </div>
   <div class="box">
     <h2>שכבות</h2>
+    <div class="presets" id="mode" role="group" aria-label="חלוקה לשכבות" style="margin-bottom:10px">
+      <button data-m="color" aria-pressed="true">לפי צבע</button>
+      <button data-m="object" aria-pressed="false">לפי אובייקט</button>
+    </div>
+    <p class="sample" id="objNote" hidden style="margin:0 0 8px">נמצא אובייקט אחד בלבד. כדי להפריד דמויות צריך רקע שקוף ביניהן — טענו PNG שקוף או הפעילו "הסרת רקע אחיד".</p>
     <ul id="layers"><li class="empty">השכבות יופיעו כאן אחרי ההמרה.</li></ul>
   </div>
   <details class="box">
     <summary><b>איך זה עובד?</b></summary>
-    <p style="font-size:14px;margin:.6em 0 0">PNG בנוי מפיקסלים, ו-SVG בנוי מצורות. הכלי מצמצם קודם את התמונה למספר צבעים קבוע (קוונטיזציה), ואז מוצא את קו המתאר של כל אזור בצבע אחיד ומתאר אותו בקווים ועקומות בזייה. כל צבע נשמר כקבוצה נפרדת עם סימון שכבה, ולכן תוכנות עיצוב מזהות אותו כשכבה. המעקב רץ כולו בדפדפן — התמונה לא נשלחת לשום מקום.</p>
+    <p style="font-size:14px;margin:.6em 0 0">PNG בנוי מפיקסלים, ו-SVG בנוי מצורות. הכלי מצמצם קודם את התמונה למספר צבעים קבוע (קוונטיזציה), ואז מוצא את קו המתאר של כל אזור בצבע אחיד ומתאר אותו בקווים ועקומות בזייה. במצב "לפי צבע" כל צבע הוא שכבה. במצב "לפי אובייקט" הכלי מחפש צורות שמופרדות ברקע שקוף — כל דמות נפרדת הופכת לשכבה, ובתוכה שכבת-משנה לכל צבע. המעקב רץ כולו בדפדפן — התמונה לא נשלחת לשום מקום.</p>
   </details>
 </aside>
 </main>
@@ -143,7 +152,7 @@ const PRESETS=[
  {k:'photo',n:'צילום מפורט',v:{colors:48,detail:9,smooth:5,blur:1,up:1}},
  {k:'poster',n:'פוסטר',v:{colors:5,detail:3,smooth:7,blur:3,up:1}}
 ];
-const S={img:null,name:'image',data:null,layers:[],w:0,h:0,svg:'',preset:'illu',timer:0};
+const S={img:null,name:'image',data:null,layers:[],objects:[],mode:'color',w:0,h:0,svg:'',preset:'illu',timer:0};
 const hex=c=>'#'+[c.r,c.g,c.b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -193,30 +202,82 @@ function trace(){
     for(let j=0;j<n;j++){const i=opq[Math.floor((j+.5)*opq.length/n)];pal.push({r:D[i],g:D[i+1],b:D[i+2],a:255})}
     o.pal=pal;
   }
+  const obj=labelObjects(D,tw,th);
   const td=ImageTracer.imagedataToTracedata(imgd,o);
   const s=w/tw;
-  const layers=[];
+  const layers=[],per=[];/* per[li] = Map(objId -> {d,n}) */
   td.layers.forEach((paths,li)=>{
     const c=td.palette[li];
     if(c.a<128)return;
     c.a=255;
-    let area=0,n=0,d='';
+    let area=0,n=0,d='';const m2=new Map();
     paths.forEach((p,pi)=>{
       if(p.isholepath)return;
       const str=ImageTracer.svgpathstring(td,li,pi,{...o,scale:s,roundcoords:-1});
       const m=str.match(/ d="([^"]*)"/);if(!m)return;
-      d+=m[1].replace(/-?\d+\.\d+(e-?\d+)?/g,v=>String(+(+v).toFixed(2)));n++;
+      const pd=m[1].replace(/-?\d+\.\d+(e-?\d+)?/g,v=>String(+(+v).toFixed(2)));
+      d+=pd;n++;
       const bb=p.boundingbox;area+=(bb[2]-bb[0])*(bb[3]-bb[1]);
+      const id=obj.find(p.segments[0].x1,p.segments[0].y1);
+      const e=m2.get(id)||{d:'',n:0};e.d+=pd;e.n++;m2.set(id,e);
     });
     if(!n)return;
-    layers.push({c,hex:hex(c),a:+(c.a/255).toFixed(3),d,n,area,on:true,name:''});
+    const L={c,hex:hex(c),a:1,d,n,area,on:true,name:'',per:m2};
+    layers.push(L);
   });
   layers.sort((a,b)=>b.area-a.area);
   layers.forEach((l,i)=>l.name=`שכבה ${i+1} · ${l.hex}`);
-  if($('transp').checked)layers.unshift({c:{r:255,g:255,b:255,a:255},hex:'#FFFFFF',a:1,d:`M0 0H${w}V${h}H0Z`,n:1,area:w*h,on:true,name:'רקע לבן'});
-  S.layers=layers;S.w=w;S.h=h;
+  /* objects: same colours, regrouped by connected shape; colours keep the global stacking order */
+  const objects=obj.list.map((b,k)=>({name:`אובייקט ${k+1}`,on:true,id:b.id,
+    box:[b.x0*obj.c*s,b.y0*obj.c*s,(b.x1+1)*obj.c*s,(b.y1+1)*obj.c*s].map(Math.round),
+    parts:layers.filter(l=>l.per.has(b.id)).map(l=>({hex:l.hex,d:l.per.get(b.id).d,n:l.per.get(b.id).n}))}))
+    .filter(x=>x.parts.length);
+  for(const l of layers)delete l.per;
+  if($('transp').checked){
+    const bg={c:{r:255,g:255,b:255,a:255},hex:'#FFFFFF',a:1,d:`M0 0H${w}V${h}H0Z`,n:1,area:w*h,on:true,name:'רקע לבן'};
+    layers.unshift(bg);
+    objects.unshift({name:'רקע לבן',on:true,box:[0,0,w,h],parts:[{hex:'#FFFFFF',d:bg.d,n:1}]});
+  }
+  S.layers=layers;S.objects=objects;S.w=w;S.h=h;
   render();
   $('busy').classList.remove('on');
+}
+
+/* find separate objects: opaque pixels on a coarse grid, grown a little so nearby bits
+   (whiskers, motion lines) join their body, then 8-connected labelling */
+function labelObjects(D,w,h){
+  const c=Math.max(2,Math.round(Math.min(w,h)/220)),gw=Math.ceil(w/c),gh=Math.ceil(h/c);
+  const occ=new Uint8Array(gw*gh);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(D[(y*w+x)*4+3])occ[((y/c)|0)*gw+((x/c)|0)]=1;
+  const R=2,dil=new Uint8Array(gw*gh);
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)if(occ[y*gw+x])
+    for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<gw&&Y<gh)dil[Y*gw+X]=1}
+  const lab=new Int32Array(gw*gh),q=new Int32Array(gw*gh),comps=[];
+  for(let s0=0;s0<gw*gh;s0++){
+    if(!dil[s0]||lab[s0])continue;
+    const id=comps.length+1,b={id,x0:1e9,y0:1e9,x1:-1,y1:-1,cells:0};let qh=0,qt=0;q[qt++]=s0;lab[s0]=id;
+    while(qh<qt){const p=q[qh++],x=p%gw,y=(p/gw)|0;
+      if(occ[p]){b.cells++;if(x<b.x0)b.x0=x;if(x>b.x1)b.x1=x;if(y<b.y0)b.y0=y;if(y>b.y1)b.y1=y}
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=gw||Y>=gh)continue;const t=Y*gw+X;if(dil[t]&&!lab[t]){lab[t]=id;q[qt++]=t}}}
+    comps.push(b);
+  }
+  /* specks join the nearest real object */
+  const total=comps.reduce((t,b)=>t+b.cells,0),big=comps.filter(b=>b.cells>=total*0.003),alias=new Map();
+  for(const b of comps){if(big.includes(b)||!big.length)continue;
+    const cx=(b.x0+b.x1)/2,cy=(b.y0+b.y1)/2;let best=big[0],bd=1e18;
+    for(const g of big){const dx=Math.max(g.x0-cx,0,cx-g.x1),dy=Math.max(g.y0-cy,0,cy-g.y1),d=dx*dx+dy*dy;if(d<bd){bd=d;best=g}}
+    alias.set(b.id,best.id);best.x0=Math.min(best.x0,b.x0);best.y0=Math.min(best.y0,b.y0);best.x1=Math.max(best.x1,b.x1);best.y1=Math.max(best.y1,b.y1)}
+  const list=big.length?big:comps;
+  /* reading order: rows top to bottom, right to left inside a row (Hebrew) */
+  list.sort((a,b)=>a.y0+a.y1-b.y0-b.y1);
+  const rows=[];for(const b of list){const r=rows[rows.length-1];const cy=(b.y0+b.y1)/2;
+    if(r&&cy<=r.y1)r.items.push(b);else rows.push({y1:b.y1,items:[b]})}
+  const ordered=rows.flatMap(r=>r.items.sort((a,b)=>b.x0+b.x1-a.x0-a.x1));
+  const find=(x,y)=>{const gx=Math.min(gw-1,Math.max(0,(x/c)|0)),gy=Math.min(gh-1,Math.max(0,(y/c)|0));
+    let id=lab[gy*gw+gx];
+    for(let r=1;!id&&r<4;r++)for(let dy=-r;dy<=r&&!id;dy++)for(let dx=-r;dx<=r&&!id;dx++){const X=gx+dx,Y=gy+dy;if(X>=0&&Y>=0&&X<gw&&Y<gh)id=lab[Y*gw+X]}
+    return alias.get(id)||id||(ordered[0]&&ordered[0].id)};
+  return {c,list:ordered,find};
 }
 
 /* magic-wand from the borders: clear every pixel connected to the edge whose colour is close to the edge colour */
@@ -241,13 +302,19 @@ function removeBg(D,w,h,tol){
     if(((x>0&&seen[p-1])||(x<w-1&&seen[p+1])||(p>=w&&seen[p-w])||(p<N-w&&seen[p+w]))&&near(p,t2))D[p*4+3]=0}
 }
 
+const cur=()=>S.mode==='object'?S.objects:S.layers;
+function pathTag(hx,d,gap){
+  const st=gap?` stroke="${hx}" stroke-width="${(S.w/1000+0.4).toFixed(2)}" stroke-linejoin="round"`:'';
+  return `<path fill="${hx}"${st} fill-rule="evenodd" d="${d.trim()}"/>`;
+}
 function buildSvg(forExport){
   const gap=$('gap').checked;
-  const g=S.layers.filter(l=>l.on||!forExport).map((l,i)=>{
-    const st=gap?` stroke="${l.hex}" stroke-width="${(S.w/1000+0.4).toFixed(2)}" stroke-linejoin="round"`:'';
-    const op=l.a<1?` opacity="${l.a}"`:'';
+  const g=cur().filter(l=>l.on||!forExport).map((l,i)=>{
     const vis=!forExport&&!l.on?' display="none"':'';
-    return `<g id="layer-${i+1}" inkscape:groupmode="layer" inkscape:label="${esc(l.name)}" data-name="${esc(l.name)}"${vis}>\n  <path fill="${l.hex}"${st}${op} fill-rule="evenodd" d="${l.d.trim()}"/>\n</g>`;
+    const head=`<g id="${S.mode==='object'?'object':'layer'}-${i+1}" inkscape:groupmode="layer" inkscape:label="${esc(l.name)}" data-name="${esc(l.name)}"${vis}>`;
+    if(S.mode!=='object')return `${head}\n  ${pathTag(l.hex,l.d,gap)}\n</g>`;
+    const subs=l.parts.map(p=>`  <g inkscape:groupmode="layer" inkscape:label="${esc(l.name)} · ${p.hex}">${pathTag(p.hex,p.d,gap)}</g>`).join('\n');
+    return `${head}\n${subs}\n</g>`;
   }).join('\n');
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${S.w}" height="${S.h}" viewBox="0 0 ${S.w} ${S.h}">\n${g}\n</svg>`;
 }
@@ -266,28 +333,40 @@ function render(){
   fit();
   S.svg=buildSvg(true);
   const kb=new Blob([S.svg]).size/1024;
-  const paths=S.layers.reduce((t,l)=>t+(l.on?l.n:0),0);
-  const shown=S.layers.filter(l=>l.on).length;
-  $('stats').innerHTML=`<span>מקור: <b>${S.w}×${S.h}</b></span><span>שכבות: <b>${shown}</b></span><span>צורות: <b>${paths.toLocaleString('he')}</b></span><span>גודל SVG: <b>${kb<1024?kb.toFixed(0)+' KB':(kb/1024).toFixed(1)+' MB'}</b></span>`;
-  $('layers').innerHTML=S.layers.length?S.layers.map((l,i)=>`<li class="${l.on?'':'off'}" data-i="${i}">
-    <span class="sw" style="background:${l.hex}"></span>
-    <input value="${esc(l.name)}" aria-label="שם שכבה ${i+1}">
+  const items=cur(),obj=S.mode==='object';
+  const nOf=l=>obj?l.parts.reduce((t,p)=>t+p.n,0):l.n;
+  const paths=items.reduce((t,l)=>t+(l.on?nOf(l):0),0);
+  const shown=items.filter(l=>l.on).length;
+  $('stats').innerHTML=`<span>מקור: <b>${S.w}×${S.h}</b></span><span>${obj?'אובייקטים':'שכבות'}: <b>${shown}</b></span><span>צורות: <b>${paths.toLocaleString('he')}</b></span><span>גודל SVG: <b>${kb<1024?kb.toFixed(0)+' KB':(kb/1024).toFixed(1)+' MB'}</b></span>`;
+  const thumb=l=>{const [x0,y0,x1,y1]=l.box;return `<svg class="sw th" viewBox="${x0} ${y0} ${Math.max(1,x1-x0)} ${Math.max(1,y1-y0)}" aria-hidden="true">${l.parts.map(p=>`<path fill="${p.hex}" fill-rule="evenodd" d="${p.d}"/>`).join('')}</svg>`};
+  $('layers').innerHTML=items.length?items.map((l,i)=>`<li class="${l.on?'':'off'}" data-i="${i}">
+    ${obj?thumb(l):`<span class="sw" style="background:${l.hex}"></span>`}
+    <input value="${esc(l.name)}" aria-label="שם ${i+1}">
     <button class="ib" data-a="eye" aria-label="${l.on?'הסתרה':'הצגה'}" title="${l.on?'הסתרה':'הצגה'}">${l.on?'◉':'○'}</button>
-    <button class="ib" data-a="del" aria-label="מחיקת שכבה" title="מחיקה">✕</button>
-    <span class="lmeta">${l.n} צורות${l.a<1?' · שקיפות '+Math.round(l.a*100)+'%':''}</span></li>`).join(''):'<li class="empty">לא נמצאו שכבות.</li>';
+    <button class="ib" data-a="del" aria-label="מחיקה" title="מחיקה">✕</button>
+    <span class="lmeta">${obj?`${l.parts.length} צבעים · ${nOf(l)} צורות <span class="dots">${l.parts.slice(0,12).map(p=>`<i style="background:${p.hex}"></i>`).join('')}</span>`:`${l.n} צורות`}</span></li>`).join(''):'<li class="empty">לא נמצאו שכבות.</li>';
+  const solo=obj&&S.objects.filter(o=>o.name!=='רקע לבן').length<2;
+  $('objNote').hidden=!solo;
   $('dl').disabled=$('copy').disabled=!shown;
 }
 $('layers').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  const i=+b.closest('li').dataset.i;
-  if(b.dataset.a==='eye')S.layers[i].on=!S.layers[i].on;else S.layers.splice(i,1);
+  const i=+b.closest('li').dataset.i,items=cur();
+  if(b.dataset.a==='eye')items[i].on=!items[i].on;else items.splice(i,1);
   render();
 });
 $('layers').addEventListener('change',e=>{
   if(e.target.tagName!=='INPUT')return;
-  const i=+e.target.closest('li').dataset.i;S.layers[i].name=e.target.value.trim()||S.layers[i].name;
+  const i=+e.target.closest('li').dataset.i,it=cur()[i];it.name=e.target.value.trim()||it.name;
   S.svg=buildSvg(true);
 });
+$('mode').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  S.mode=b.dataset.m;for(const x of $('mode').children)x.setAttribute('aria-pressed',x===b);
+  try{localStorage.setItem('png2svg-mode',S.mode)}catch{}
+  if(S.layers.length)render();
+});
+try{const m=localStorage.getItem('png2svg-mode');if(m==='object'){S.mode='object';for(const x of $('mode').children)x.setAttribute('aria-pressed',x.dataset.m==='object')}}catch{}
 
 /* compare divider */
 const stage=$('stage');
