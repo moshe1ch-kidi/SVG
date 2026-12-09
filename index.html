@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PNG ל-SVG בשכבות</title>
-<meta name="claude:search" content="כלי להמרת תמונות PNG לקובץ SVG וקטורי, שבו כל צבע הופך לשכבה נפרדת. גוררים תמונה, בוחרים רמת דיוק ומספר צבעים, משווים בין המקור לווקטור עם מחוון, מסתירים או מוחקים שכבות ובוחרים שכבות לפי צבע או לפי אובייקט (כל דמות בנפרד), ומורידים SVG שנפתח בשכבות באילוסטרייטור ובאינקסקייפ. מעין Image Trace או vectorizer בדפדפן.">
+<meta name="claude:search" content="כלי להמרת תמונות PNG לקובץ SVG וקטורי, שבו כל צבע הופך לשכבה נפרדת. גוררים תמונה, בוחרים רמת דיוק ומספר צבעים, משווים בין המקור לווקטור עם מחוון, בוחנים את ה-SVG לבד או כקווי מתאר עם זום, מסתירים או מוחקים שכבות ובוחרים שכבות לפי צבע או לפי אובייקט (כל דמות בנפרד), ומורידים SVG שנפתח בשכבות באילוסטרייטור ובאינקסקייפ. מעין Image Trace או vectorizer בדפדפן.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -41,6 +41,7 @@ h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:700;text
   </div>
   <div class="acts">
     <label class="btn" for="file">בחירת תמונה</label>
+    <button class="btn pri" id="pv" disabled>תצוגה מקדימה</button>
     <button class="btn acc" id="dl" disabled>הורדת SVG</button>
     <button class="btn" id="copy" disabled>העתקת קוד</button>
   </div>
@@ -51,8 +52,26 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;max-width:1
 .stage{position:relative;background:var(--plane);border-radius:16px;min-height:420px;height:min(70vh,640px);overflow:hidden;touch-action:none;
  background-image:linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%),linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%);background-size:20px 20px;background-position:0 0,10px 10px}
 .stage.drag{outline:4px dashed var(--acc);outline-offset:-10px}
-.view{position:absolute;inset:16px;display:grid;place-items:center}
-.view img,.view svg{display:block;flex:none}
+.view{position:absolute;inset:0;padding:16px;display:grid;place-items:center;overflow:hidden}
+.view img,.view svg{display:block;flex:none;transform-origin:center;will-change:transform}
+.stage[data-v=svg] #orig,.stage[data-v=outline] #orig,.stage[data-v=orig] #vecWrap{display:none}
+.stage:not([data-v=cmp]) .divider,.stage:not([data-v=cmp]):not([data-v=side]) .tag{display:none}
+.stage[data-v=side] #vecWrap{right:50%}
+.stage[data-v=side] #orig{left:50%;clip-path:none;border-left:2px solid var(--acc)}
+@media(max-width:600px){.stage[data-v=side] #vecWrap{right:0;top:50%}.stage[data-v=side] #orig{left:0;bottom:50%;border-left:0;border-bottom:2px solid var(--acc)}.stage[data-v=side] .tag.l{top:calc(50% + 12px)}}
+.stage[data-v=orig] #orig{clip-path:none}
+.stage[data-v=outline]{background:var(--bg)}
+.stage[data-v=outline] #vecWrap path{fill-opacity:.1;stroke:var(--ink)!important;stroke-width:.7px!important;vector-effect:non-scaling-stroke}
+.stage.zoomed:not([data-v=cmp]){cursor:grab}
+.tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;flex-wrap:wrap}
+.seg button{min-height:40px;padding:0 14px;border:0;background:transparent;cursor:pointer;font-size:14px}
+.seg button+button{border-inline-start:1.5px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#111;font-weight:500}
+.zoom{display:inline-flex;align-items:center;gap:4px}
+.zoom output{min-width:52px;text-align:center;font-variant-numeric:tabular-nums;font-size:14px}
+.zoom button{width:40px;height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-size:18px}
+.zoom button.fitb{width:auto;padding:0 12px;font-size:14px}
 #orig{clip-path:inset(0 0 0 var(--cut,50%))}
 .divider{position:absolute;top:0;bottom:0;left:var(--cut,50%);width:0;border-left:2px solid var(--acc);pointer-events:none}
 .divider span{position:absolute;top:50%;left:-22px;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:var(--acc);color:#111;display:grid;place-items:center;font-weight:700;box-shadow:0 2px 10px #0004}
@@ -67,11 +86,24 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;max-width:1
 </style>
 <main>
 <section>
-  <div class="stage" id="stage" aria-label="השוואה בין המקור לווקטור. גררו את הקו הצהוב">
+  <div class="tools">
+    <div class="seg" id="views" role="group" aria-label="מצב תצוגה">
+      <button data-v="side" aria-pressed="true">זה לצד זה</button>
+      <button data-v="cmp" aria-pressed="false">השוואה בקו</button>
+      <button data-v="svg" aria-pressed="false">SVG בלבד</button>
+      <button data-v="outline" aria-pressed="false">קווי מתאר</button>
+      <button data-v="orig" aria-pressed="false">מקור</button>
+    </div>
+    <div class="zoom">
+      <button id="zout" aria-label="הקטנה">−</button><output id="zval">100%</output><button id="zin" aria-label="הגדלה">+</button>
+      <button class="fitb" id="zfit">התאמה</button>
+    </div>
+  </div>
+  <div class="stage" id="stage" data-v="side" aria-label="תצוגה מקדימה. בהשוואה גררו את הקו הצהוב; בזום גררו כדי להזיז">
     <div class="view" id="vecWrap"></div>
     <div class="view" id="orig"><img id="origImg" alt="התמונה המקורית"></div>
     <div class="divider"><span aria-hidden="true">⇆</span></div>
-    <span class="tag l">SVG</span><span class="tag r">PNG מקורי</span>
+    <span class="tag l">תצוגה מקדימה · SVG</span><span class="tag r">PNG מקורי</span>
     <div class="busy" id="busy">ממיר לווקטור…</div>
   </div>
   <div class="stats" id="stats"></div>
@@ -124,6 +156,8 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
     <div class="row"><label for="colors">מספר צבעים (שכבות)</label><output id="colorsO"></output><input type="range" id="colors" min="2" max="64"><small>יותר צבעים = נאמנות גבוהה יותר, יותר שכבות.</small></div>
     <div class="row"><label for="detail">שמירת פרטים קטנים</label><output id="detailO"></output><input type="range" id="detail" min="0" max="10"><small>גבוה שומר נקודות זעירות; נמוך מנקה רעש.</small></div>
     <div class="row"><label for="smooth">החלקת קווים</label><output id="smoothO"></output><input type="range" id="smooth" min="0" max="10"><small>נמוך = פינות חדות, גבוה = עקומות רכות.</small></div>
+    <div class="row"><label for="speck">הסרת נקודות וכתמים</label><output id="speckO"></output><input type="range" id="speck" min="0" max="60" value="4"><small>כתם קטן מהגודל הזה (בפיקסלים) מקבל את הצבע שמסביבו. 0 = כבוי.</small></div>
+    <label class="chk"><input type="checkbox" id="fringe" checked> ניקוי הילה לבנה בקצוות</label>
     <div class="row"><label for="blur">טשטוש לפני מעקב</label><output id="blurO"></output><input type="range" id="blur" min="0" max="5"><small>עוזר בתמונות רועשות או דחוסות.</small></div>
     <div class="row"><label for="up">הגדלה לפני מעקב</label><select id="up"><option value="1">ללא</option><option value="2">×2</option><option value="3">×3</option></select><small>משפר עקומות בתמונות קטנות; הקובץ נשאר בגודל המקורי.</small></div>
     <label class="chk"><input type="checkbox" id="rmbg"> הסרת רקע אחיד (למשל לבן)</label>
@@ -162,6 +196,39 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
 </aside>
 </main>
 
+<style>
+.modal{position:fixed;inset:0;z-index:50;display:none;background:#000a;padding:max(2vw,10px)}
+.modal.on{display:grid}
+.mbox{background:var(--bg);border-radius:16px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;max-width:1400px;width:100%;margin:auto;height:100%}
+.mhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.mhead h2{margin:0;font-size:20px}
+.mbody{overflow:auto;display:grid;place-items:center;padding:24px}
+.mbody[data-bg=checker]{background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/20px 20px}
+.mbody[data-bg=white]{background:#fff}.mbody[data-bg=black]{background:#111}
+.mbody img{display:block;box-shadow:0 0 0 1px #0002}
+.mbody{position:relative}.mbody.fit{overflow:hidden}.mbody.fit img{position:absolute;inset:24px;width:calc(100% - 48px)!important;height:calc(100% - 48px)!important;object-fit:contain;box-shadow:none}
+.mfoot{display:flex;flex-wrap:wrap;gap:6px 20px;padding:10px 16px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+.mfoot b{color:var(--ink);font-weight:500}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mbox">
+    <div class="mhead">
+      <h2 id="mt">תצוגה מקדימה של הקובץ</h2>
+      <div class="acts">
+        <div class="seg" id="mbg" role="group" aria-label="רקע">
+          <button data-bg="checker" aria-pressed="true">שקוף</button><button data-bg="white" aria-pressed="false">לבן</button><button data-bg="black" aria-pressed="false">שחור</button>
+        </div>
+        <div class="seg" id="msz" role="group" aria-label="גודל">
+          <button data-s="fit" aria-pressed="true">התאמה לחלון</button><button data-s="real" aria-pressed="false">גודל אמיתי</button>
+        </div>
+        <button class="btn acc" id="mdl">הורדה</button>
+        <button class="btn" id="mclose">סגירה</button>
+      </div>
+    </div>
+    <div class="mbody fit" id="mbody" data-bg="checker"><img id="mimg" alt="ה-SVG כפי שיישמר"></div>
+    <div class="mfoot" id="mfoot"></div>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/imagetracerjs@1.2.6/imagetracer_v1.2.6.js"></script>
 <script>
 {
@@ -177,17 +244,17 @@ const hex=c=>'#'+[c.r,c.g,c.b].map(x=>x.toString(16).padStart(2,'0')).join('').t
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 $('presets').innerHTML=PRESETS.map(p=>`<button data-k="${p.k}" aria-pressed="false">${p.n}</button>`).join('');
-const ctl=['colors','detail','smooth','blur'];
+const ctl=['colors','detail','smooth','blur','speck'];
 function applyPreset(k){
   const p=PRESETS.find(x=>x.k===k);S.preset=k;
-  for(const c of ctl)$(c).value=p.v[c];$('up').value=p.v.up;
+  for(const c of ctl)if(c in p.v)$(c).value=p.v[c];$('up').value=p.v.up;
   syncOut();
   for(const b of $('presets').children)b.setAttribute('aria-pressed',b.dataset.k===k);
 }
 function syncOut(){for(const c of ctl)$(c+'O').textContent=$(c).value}
 $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;applyPreset(b.dataset.k);schedule()});
 for(const c of ctl)$(c).addEventListener('input',()=>{syncOut();for(const b of $('presets').children)b.setAttribute('aria-pressed','false');schedule(350)});
-for(const c of ['up','transp','gap'])$(c).addEventListener('change',()=>schedule());
+for(const c of ['up','transp','gap','fringe'])$(c).addEventListener('change',()=>schedule());
 $('prec').addEventListener('change',()=>{if(S.layers.length)render()});
 
 function schedule(ms=60){clearTimeout(S.timer);if(!S.img)return;$('busy').classList.add('on');S.timer=setTimeout(trace,ms)}
@@ -217,6 +284,7 @@ function trace(){
      the transparent pixels their own palette slot so they never merge into a colour */
   const D=imgd.data,opq=[];
   if($('rmbg').checked)removeBg(D,tw,th,+$('tol').value);
+  if($('fringe').checked)defringe(D,tw,th);
   for(let i=0;i<D.length;i+=4){if(D[i+3]<128){D[i]=D[i+1]=D[i+2]=D[i+3]=0}else{D[i+3]=255;opq.push(i)}}
   if(opq.length<D.length/4&&opq.length){
     const n=Math.max(1,o.numberofcolors-1),pal=[{r:0,g:0,b:0,a:0}];
@@ -224,7 +292,12 @@ function trace(){
     o.pal=pal;
   }
   const obj=labelObjects(D,tw,th);
-  const td=ImageTracer.imagedataToTracedata(imgd,o);
+  /* same steps as ImageTracer.imagedataToTracedata, with a speck clean-up between quantizing and tracing */
+  const oo=ImageTracer.checkoptions(o),ii=ImageTracer.colorquantization(imgd,oo);
+  const spk=+$('speck').value;if(spk>0)despeckle(ii,tw,th,Math.max(1,Math.round(spk*(tw/w)*(th/h))));
+  const td={layers:[],palette:ii.palette,width:tw,height:th};
+  for(let cn=0;cn<ii.palette.length;cn++)
+    td.layers.push(ImageTracer.batchtracepaths(ImageTracer.internodes(ImageTracer.pathscan(ImageTracer.layeringstep(ii,cn),oo.pathomit),oo),oo.ltres,oo.qtres));
   const s=w/tw;
   const layers=[],per=[];/* per[li] = Map(objId -> {d,n}) */
   td.layers.forEach((paths,li)=>{
@@ -262,6 +335,41 @@ function trace(){
   S.layers=layers;S.objects=objects;S.w=w;S.h=h;
   render();
   $('busy').classList.remove('on');
+}
+
+/* edge clean-up: half-transparent edge pixels often carry the old background colour (a white halo).
+   Give each one the colour of the nearest fully solid pixel inside the shape. */
+function defringe(D,w,h){
+  const A=new Uint8Array(w*h);for(let p=0;p<w*h;p++)A[p]=D[p*4+3];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x,a=A[p];if(a<128||a>=250)continue;
+    let best=-1;
+    for(let r=1;r<=3&&best<0;r++)for(let dy=-r;dy<=r&&best<0;dy++)for(let dx=-r;dx<=r;dx++){
+      const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;const q=Y*w+X;if(A[q]>=250){best=q;break}}
+    if(best>=0){D[p*4]=D[best*4];D[p*4+1]=D[best*4+1];D[p*4+2]=D[best*4+2]}
+    else D[p*4+3]=0;
+  }
+}
+/* speck clean-up on the quantized colour grid: any patch smaller than minA pixels
+   takes the colour that surrounds it most, so no dot or pinhole is left behind */
+function despeckle(ii,w,h,minA){
+  const W=w+2,arr=ii.array,idx=new Int16Array(W*(h+2));
+  for(let y=0;y<h+2;y++)for(let x=0;x<W;x++)idx[y*W+x]=arr[y][x];
+  const seen=new Uint8Array(idx.length),q=new Int32Array(idx.length),nb=new Map();
+  for(let pass=0;pass<3;pass++){seen.fill(0);
+    for(let y=1;y<=h;y++)for(let x=1;x<=w;x++){const s0=y*W+x;if(seen[s0])continue;
+      const c=idx[s0];let qh=0,qt=0;q[qt++]=s0;seen[s0]=1;nb.clear();let small=true;
+      while(qh<qt){const p=q[qh++];
+        for(let k=0;k<4;k++){const t=k===0?p-1:k===1?p+1:k===2?p-W:p+W,v=idx[t];
+          if(v===c){if(!seen[t]){seen[t]=1;q[qt++]=t}}
+          else if(small&&v>=0)nb.set(v,(nb.get(v)||0)+1)}
+        if(qt>minA)small=false}
+      if(!small||!nb.size)continue;
+      /* closest colour among the neighbours, so a dark pupil split into shades stays dark */
+      const P=ii.palette,pc=P[c];let bv=-1,bd=1e18;
+      for(const [v,n] of nb){const pv=P[v],d=(pv.r-pc.r)**2+(pv.g-pc.g)**2+(pv.b-pc.b)**2+(pv.a-pc.a)**2-n*0.01;if(d<bd){bd=d;bv=v}}
+      for(let k=0;k<qt;k++)idx[q[k]]=bv;
+    }}
+  for(let y=1;y<=h;y++)for(let x=1;x<=w;x++)arr[y][x]=idx[y*W+x];
 }
 
 /* find separate objects: opaque pixels on a coarse grid, grown a little so nearby bits
@@ -367,11 +475,12 @@ function buildSvg(forExport){
 function fit(){
   if(!S.img)return;
   const v=$('vecWrap'),w=S.img.naturalWidth,h=S.img.naturalHeight;
-  const k=Math.min(1,v.clientWidth/w,v.clientHeight/h);
+  const k=Math.min(1,(v.clientWidth-32)/w,(v.clientHeight-32)/h);
   const W=Math.round(w*k)+'px',H=Math.round(h*k)+'px';
   for(const el of [$('origImg'),v.querySelector('svg')])if(el){el.style.width=W;el.style.height=H}
+  applyZ();
 }
-const fitRO=new ResizeObserver(fit);fitRO.observe($('stage'));
+const fitRO=new ResizeObserver(()=>fit());fitRO.observe($('stage'));
 const size=kb=>kb<1024?kb.toFixed(0)+' KB':(kb/1024).toFixed(1)+' MB';
 function render(){
   $('vecWrap').innerHTML=buildSvg(false);
@@ -392,7 +501,7 @@ function render(){
     <span class="lmeta">${obj?`${l.parts.length} צבעים · ${nOf(l)} צורות <span class="dots">${l.parts.slice(0,12).map(p=>`<i style="background:${p.hex}"></i>`).join('')}</span>`:`${l.n} צורות`}</span></li>`).join(''):'<li class="empty">לא נמצאו שכבות.</li>';
   const solo=obj&&S.objects.filter(o=>o.name!=='רקע לבן').length<2;
   $('objNote').hidden=!solo;
-  $('dl').disabled=$('copy').disabled=!shown;
+  $('dl').disabled=$('copy').disabled=$('pv').disabled=!shown;
 }
 $('layers').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -416,10 +525,37 @@ try{const m=localStorage.getItem('png2svg-mode');if(m==='object'){S.mode='object
 /* compare divider */
 const stage=$('stage');
 function setCut(x){const r=stage.getBoundingClientRect();const p=Math.min(100,Math.max(0,(x-r.left)/r.width*100));stage.style.setProperty('--cut',p+'%')}
-let dragging=false;
-stage.addEventListener('pointerdown',e=>{dragging=true;stage.setPointerCapture(e.pointerId);setCut(e.clientX)});
-stage.addEventListener('pointermove',e=>{if(dragging)setCut(e.clientX)});
-stage.addEventListener('pointerup',()=>dragging=false);
+/* view modes + zoom/pan (applied to the picture inside each view, so the compare cut stays put) */
+const Z={z:1,x:0,y:0};
+function applyZ(){
+  const t=`translate(${Z.x}px,${Z.y}px) scale(${Z.z})`;
+  for(const el of [$('origImg'),$('vecWrap').querySelector('svg')])if(el)el.style.transform=t;
+  $('zval').textContent=Math.round(Z.z*100)+'%';stage.classList.toggle('zoomed',Z.z>1);
+}
+function zoomAt(k,cx=0,cy=0){const nz=Math.min(32,Math.max(1,Z.z*k));k=nz/Z.z;
+  Z.x=cx-(cx-Z.x)*k;Z.y=cy-(cy-Z.y)*k;Z.z=nz;if(nz===1){Z.x=Z.y=0}applyZ()}
+$('zin').addEventListener('click',()=>zoomAt(1.5));
+$('zout').addEventListener('click',()=>zoomAt(1/1.5));
+$('zfit').addEventListener('click',()=>{Z.z=1;Z.x=Z.y=0;applyZ()});
+stage.addEventListener('wheel',e=>{e.preventDefault();const r=stage.getBoundingClientRect();
+  zoomAt(e.deltaY<0?1.2:1/1.2,e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)},{passive:false});
+stage.addEventListener('dblclick',()=>{Z.z=1;Z.x=Z.y=0;applyZ()});
+$('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  stage.dataset.v=b.dataset.v;for(const x of $('views').children)x.setAttribute('aria-pressed',x===b);fit()});
+/* drag: in compare mode moves the yellow line (or pans when you grab away from it while zoomed); otherwise pans */
+let drag=null;
+stage.addEventListener('pointerdown',e=>{
+  const r=stage.getBoundingClientRect(),cut=parseFloat(getComputedStyle(stage).getPropertyValue('--cut'))||50;
+  const nearLine=Math.abs(e.clientX-r.left-r.width*cut/100)<36;
+  const pan=stage.dataset.v!=='cmp'?Z.z>1:(Z.z>1&&!nearLine);
+  drag={pan,x:e.clientX,y:e.clientY,ox:Z.x,oy:Z.y};stage.setPointerCapture(e.pointerId);
+  if(!pan&&stage.dataset.v==='cmp')setCut(e.clientX);
+});
+stage.addEventListener('pointermove',e=>{if(!drag)return;
+  if(drag.pan){Z.x=drag.ox+e.clientX-drag.x;Z.y=drag.oy+e.clientY-drag.y;applyZ()}
+  else if(stage.dataset.v==='cmp')setCut(e.clientX)});
+stage.addEventListener('pointerup',()=>drag=null);
+stage.addEventListener('pointercancel',()=>drag=null);
 
 /* loading images */
 function loadFile(f){
@@ -430,7 +566,7 @@ function loadFile(f){
 }
 function loadUrl(url,sample){
   const im=new Image();
-  im.onload=()=>{S.img=im;$('origImg').src=url;fit();resetSize();autoBg(im,sample);$('sampleNote').style.display=sample?'':'none';schedule()};
+  im.onload=()=>{S.img=im;Z.z=1;Z.x=Z.y=0;$('origImg').src=url;fit();resetSize();autoBg(im,sample);$('sampleNote').style.display=sample?'':'none';schedule()};
   im.src=url;
 }
 function autoBg(im,sample){
@@ -468,6 +604,25 @@ document.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])]
 /* export */
 let downloads=null;
 if(window.claude&&claude.use)claude.use('downloads').then(d=>downloads=d).catch(()=>{});
+/* preview window: shows the exact file that will be saved (same SVG text, opened as an image) */
+let pvUrl='';
+function openPreview(){
+  if(!S.svg)return;
+  if(pvUrl)URL.revokeObjectURL(pvUrl);
+  pvUrl=URL.createObjectURL(new Blob([S.svg],{type:'image/svg+xml'}));
+  const im=$('mimg');im.src=pvUrl;im.style.width=outAttr(S.out.w).replace(/^(\d+(\.\d+)?)$/,'$1px');im.style.height=outAttr(S.out.h).replace(/^(\d+(\.\d+)?)$/,'$1px');
+  const items=cur().filter(l=>l.on);
+  $('mfoot').innerHTML=`<span>שם: <b>${esc(S.name)}.svg</b></span><span>מידות: <b>${outAttr(S.out.w)} × ${outAttr(S.out.h)}</b></span><span>${S.mode==='object'?'אובייקטים':'שכבות'}: <b>${items.length}</b></span><span>גודל קובץ: <b>${size(new Blob([S.svg]).size/1024)}</b></span>`;
+  $('modal').classList.add('on');$('mclose').focus();
+}
+function closePreview(){$('modal').classList.remove('on');$('pv').focus()}
+$('pv').addEventListener('click',openPreview);
+$('mclose').addEventListener('click',closePreview);
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closePreview()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('modal').classList.contains('on'))closePreview()});
+$('mbg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('mbody').dataset.bg=b.dataset.bg;for(const x of $('mbg').children)x.setAttribute('aria-pressed',x===b)});
+$('msz').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('mbody').classList.toggle('fit',b.dataset.s==='fit');for(const x of $('msz').children)x.setAttribute('aria-pressed',x===b)});
+$('mdl').addEventListener('click',()=>$('dl').click());
 $('dl').addEventListener('click',async()=>{
   const name=S.name+'.svg';
   try{
