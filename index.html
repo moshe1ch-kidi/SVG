@@ -49,7 +49,7 @@ h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:700;text
 
 <style>
 main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;max-width:1320px;margin:auto;padding:0 max(4vw,16px) 32px}
-.stage{position:relative;background:var(--plane);border-radius:16px;min-height:420px;height:min(70vh,640px);overflow:hidden;touch-action:none;
+.stage{position:relative;background:var(--plane);border-radius:16px;min-height:420px;height:min(58vh,600px);overflow:hidden;touch-action:none;
  background-image:linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%),linear-gradient(45deg,var(--line) 25%,transparent 25%,transparent 75%,var(--line) 75%);background-size:20px 20px;background-position:0 0,10px 10px}
 .stage.drag{outline:4px dashed var(--acc);outline-offset:-10px}
 .view{position:absolute;inset:0;padding:16px;display:grid;place-items:center;overflow:hidden}
@@ -108,6 +108,30 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;max-width:1
   </div>
   <div class="stats" id="stats"></div>
   <p class="sample" id="sampleNote">מוצגת תמונת דוגמה — העלו PNG משלכם (גם גרירה או הדבקה עובדות).</p>
+  <div class="box tune">
+    <h2>כוונון</h2>
+    <div class="tgrid">
+     <div>
+    <div class="row"><label for="colors">מספר צבעים (שכבות)</label><output id="colorsO"></output><input type="range" id="colors" min="2" max="64"><small>יותר צבעים = נאמנות גבוהה יותר, יותר שכבות.</small></div>
+    <div class="row"><label for="detail">שמירת פרטים קטנים</label><output id="detailO"></output><input type="range" id="detail" min="0" max="10"><small>גבוה שומר נקודות זעירות; נמוך מנקה רעש.</small></div>
+    <div class="row"><label for="smooth">החלקת קווים</label><output id="smoothO"></output><input type="range" id="smooth" min="0" max="10"><small>נמוך = פינות חדות, גבוה = עקומות רכות.</small></div>
+     </div>
+     <div>
+    <div class="row"><label for="speck">הסרת נקודות וכתמים</label><output id="speckO"></output><input type="range" id="speck" min="0" max="60" value="4"><small>כתם קטן מהגודל הזה (בפיקסלים) מקבל את הצבע שמסביבו. 0 = כבוי.</small></div>
+    <label class="chk"><input type="checkbox" id="fringe" checked> ניקוי הילה לבנה בקצוות</label>
+    <div class="row"><label for="blur">טשטוש לפני מעקב</label><output id="blurO"></output><input type="range" id="blur" min="0" max="5"><small>עוזר בתמונות רועשות או דחוסות.</small></div>
+    <div class="row"><label for="up">הגדלה לפני מעקב</label><select id="up"><option value="1">ללא</option><option value="2">×2</option><option value="3">×3</option></select><small>משפר עקומות בתמונות קטנות; הקובץ נשאר בגודל המקורי.</small></div>
+     </div>
+     <div>
+    <label class="chk"><input type="checkbox" id="rmbg"> הסרת רקע אחיד (למשל לבן)</label>
+    <div class="row" id="tolRow"><label for="tol">רגישות הסרת הרקע</label><output id="tolO"></output><input type="range" id="tol" min="5" max="90" value="40"><small>מוחק את צבע הרקע מהשוליים פנימה, עד קו המתאר. העלו אם נשארת הילה בהירה.</small></div>
+    <p class="sample" id="bgNote" hidden style="margin:6px 0 0">זוהה רקע אטום בתמונה — ההסרה הופעלה אוטומטית.</p>
+    <label class="chk"><input type="checkbox" id="transp"> הוספת רקע לבן (כבוי = רקע שקוף)</label>
+    <div class="row"><label for="prec">דיוק נקודות (גודל קובץ)</label><select id="prec"><option value="2">גבוה · 0.01</option><option value="1" selected>רגיל · 0.1</option><option value="0">קומפקטי · 1</option></select><small>"רגיל" כמעט לא נראה שונה וחוסך הרבה. "קומפקטי" הכי קטן, טוב לאייקונים ולתמונות גדולות.</small></div>
+    <label class="chk"><input type="checkbox" id="gap" checked> סגירת רווחים דקים בין שכבות</label>
+     </div>
+    </div>
+  </div>
   <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
 </section>
 
@@ -135,6 +159,9 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
 .ib:hover{background:var(--plane)}
 .lmeta{grid-column:2/-1;font-size:12px;color:var(--mute);margin-top:-6px}
 .empty{color:var(--mute);font-size:14px}
+.tune{margin-top:12px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 28px}
+.tgrid>div>.row:first-child{margin-top:4px}
 .sz{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);gap:8px;align-items:end}
 .sz label{display:grid;gap:4px;font-size:14px}
 .sz label:last-child{grid-column:1/-1}
@@ -150,22 +177,6 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
   <div class="box">
     <h2>סוג התמונה</h2>
     <div class="presets" id="presets"></div>
-  </div>
-  <div class="box">
-    <h2>כוונון</h2>
-    <div class="row"><label for="colors">מספר צבעים (שכבות)</label><output id="colorsO"></output><input type="range" id="colors" min="2" max="64"><small>יותר צבעים = נאמנות גבוהה יותר, יותר שכבות.</small></div>
-    <div class="row"><label for="detail">שמירת פרטים קטנים</label><output id="detailO"></output><input type="range" id="detail" min="0" max="10"><small>גבוה שומר נקודות זעירות; נמוך מנקה רעש.</small></div>
-    <div class="row"><label for="smooth">החלקת קווים</label><output id="smoothO"></output><input type="range" id="smooth" min="0" max="10"><small>נמוך = פינות חדות, גבוה = עקומות רכות.</small></div>
-    <div class="row"><label for="speck">הסרת נקודות וכתמים</label><output id="speckO"></output><input type="range" id="speck" min="0" max="60" value="4"><small>כתם קטן מהגודל הזה (בפיקסלים) מקבל את הצבע שמסביבו. 0 = כבוי.</small></div>
-    <label class="chk"><input type="checkbox" id="fringe" checked> ניקוי הילה לבנה בקצוות</label>
-    <div class="row"><label for="blur">טשטוש לפני מעקב</label><output id="blurO"></output><input type="range" id="blur" min="0" max="5"><small>עוזר בתמונות רועשות או דחוסות.</small></div>
-    <div class="row"><label for="up">הגדלה לפני מעקב</label><select id="up"><option value="1">ללא</option><option value="2">×2</option><option value="3">×3</option></select><small>משפר עקומות בתמונות קטנות; הקובץ נשאר בגודל המקורי.</small></div>
-    <label class="chk"><input type="checkbox" id="rmbg"> הסרת רקע אחיד (למשל לבן)</label>
-    <div class="row" id="tolRow"><label for="tol">רגישות הסרת הרקע</label><output id="tolO"></output><input type="range" id="tol" min="5" max="90" value="40"><small>מוחק את צבע הרקע מהשוליים פנימה, עד קו המתאר. העלו אם נשארת הילה בהירה.</small></div>
-    <p class="sample" id="bgNote" hidden style="margin:6px 0 0">זוהה רקע אטום בתמונה — ההסרה הופעלה אוטומטית.</p>
-    <label class="chk"><input type="checkbox" id="transp"> הוספת רקע לבן (כבוי = רקע שקוף)</label>
-    <div class="row"><label for="prec">דיוק נקודות (גודל קובץ)</label><select id="prec"><option value="2">גבוה · 0.01</option><option value="1" selected>רגיל · 0.1</option><option value="0">קומפקטי · 1</option></select><small>"רגיל" כמעט לא נראה שונה וחוסך הרבה. "קומפקטי" הכי קטן, טוב לאייקונים ולתמונות גדולות.</small></div>
-    <label class="chk"><input type="checkbox" id="gap" checked> סגירת רווחים דקים בין שכבות</label>
   </div>
   <div class="box" id="sizeBox">
     <h2>גודל הקובץ</h2>
