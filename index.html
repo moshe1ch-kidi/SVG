@@ -103,6 +103,12 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
 .ib:hover{background:var(--plane)}
 .lmeta{grid-column:2/-1;font-size:12px;color:var(--mute);margin-top:-6px}
 .empty{color:var(--mute);font-size:14px}
+.sz{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);gap:8px;align-items:end}
+.sz label{display:grid;gap:4px;font-size:14px}
+.sz label:last-child{grid-column:1/-1}
+.sz input{min-height:44px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px;width:100%;font-variant-numeric:tabular-nums}
+.lock{margin-bottom:4px}.lock[aria-pressed=false]{opacity:.35}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px}
 #layers li:has(.th){grid-template-columns:44px minmax(0,1fr) auto auto}
 .th{width:44px;height:44px;background:var(--bg);padding:3px}
 .dots{display:inline-flex;gap:2px;vertical-align:middle;margin-inline-start:4px}
@@ -126,6 +132,19 @@ select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);backgrou
     <label class="chk"><input type="checkbox" id="transp"> הוספת רקע לבן (כבוי = רקע שקוף)</label>
     <div class="row"><label for="prec">דיוק נקודות (גודל קובץ)</label><select id="prec"><option value="2">גבוה · 0.01</option><option value="1" selected>רגיל · 0.1</option><option value="0">קומפקטי · 1</option></select><small>"רגיל" כמעט לא נראה שונה וחוסך הרבה. "קומפקטי" הכי קטן, טוב לאייקונים ולתמונות גדולות.</small></div>
     <label class="chk"><input type="checkbox" id="gap" checked> סגירת רווחים דקים בין שכבות</label>
+  </div>
+  <div class="box" id="sizeBox">
+    <h2>גודל הקובץ</h2>
+    <div class="sz">
+      <label>רוחב<input type="number" id="ow" min="0.01" step="any" inputmode="decimal"></label>
+      <button class="ib lock" id="lock" aria-pressed="true" title="נעילת יחס רוחב-גובה" aria-label="נעילת יחס רוחב-גובה">🔗</button>
+      <label>גובה<input type="number" id="oh" min="0.01" step="any" inputmode="decimal"></label>
+      <label>יחידה<select id="unit"><option value="px">פיקסלים</option><option value="mm">מ״מ</option><option value="cm">ס״מ</option><option value="in">אינץ׳</option></select></label>
+    </div>
+    <div class="acts" style="margin-top:10px">
+      <button class="btn sm" data-k="0.5">×½</button><button class="btn sm" data-k="2">×2</button><button class="btn sm" data-k="4">×4</button><button class="btn sm" data-k="1">גודל מקורי</button>
+    </div>
+    <small class="sample" style="display:block;margin-top:8px">ה-SVG נשאר חד בכל גודל. בלי נעילה התמונה תימתח לפי המידות שבחרתם. משנים רק את הגודל שבו הוא ייפתח בתוכנות; הצורות עצמן לא משתנות, ולכן גם גודל הקובץ לא. מ״מ/ס״מ שימושיים להדפסה ולחיתוך בלייזר (לפי 96 פיקסלים לאינץ׳).</small>
   </div>
   <div class="box">
     <h2>שכבות</h2>
@@ -341,7 +360,7 @@ function buildSvg(forExport){
     const subs=l.parts.map(p=>`  <g inkscape:groupmode="layer" inkscape:label="${esc(l.name)} · ${p.hex}">${pathTag(p.hex,p,gap)}</g>`).join('\n');
     return `${head}\n${subs}\n</g>`;
   }).join('\n');
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${S.w}" height="${S.h}" viewBox="0 0 ${S.w} ${S.h}">\n${g}\n</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${outAttr(S.out.w)}" height="${outAttr(S.out.h)}" viewBox="0 0 ${S.w} ${S.h}"${Math.abs(S.out.w/S.out.h-S.w/S.h)>0.002?' preserveAspectRatio="none"':''}>\n${g}\n</svg>`;
 }
 
 /* show original and vector at the exact same size: natural size, shrunk only if it doesn't fit */
@@ -411,7 +430,7 @@ function loadFile(f){
 }
 function loadUrl(url,sample){
   const im=new Image();
-  im.onload=()=>{S.img=im;$('origImg').src=url;fit();autoBg(im,sample);$('sampleNote').style.display=sample?'':'none';schedule()};
+  im.onload=()=>{S.img=im;$('origImg').src=url;fit();resetSize();autoBg(im,sample);$('sampleNote').style.display=sample?'':'none';schedule()};
   im.src=url;
 }
 function autoBg(im,sample){
@@ -421,6 +440,21 @@ function autoBg(im,sample){
   const on=!sample&&opaque&&spread<24;
   $('rmbg').checked=on;$('bgNote').hidden=!on;syncTol();
 }
+/* output size: stored in px; shown in the chosen unit */
+const PER={px:1,mm:96/25.4,cm:96/2.54,in:96};
+S.out={w:0,h:0};
+const unit=()=>$('unit').value;
+const outAttr=v=>{const u=unit(),n=+(v/PER[u]).toFixed(u==='px'?0:2);return u==='px'?String(n):n+u};
+function showSize(){const u=unit(),d=u==='px'?0:2;$('ow').value=+(S.out.w/PER[u]).toFixed(d);$('oh').value=+(S.out.h/PER[u]).toFixed(d)}
+function setSize(w,h){S.out={w:Math.max(.01,w),h:Math.max(.01,h)};showSize();if(S.layers.length)S.svg=buildSvg(true)}
+function resetSize(){if(S.img)setSize(S.img.naturalWidth,S.img.naturalHeight)}
+const locked=()=>$('lock').getAttribute('aria-pressed')==='true';
+$('ow').addEventListener('change',()=>{const v=+$('ow').value*PER[unit()];if(!(v>0))return showSize();setSize(v,locked()?v*S.h/S.w||v*S.out.h/S.out.w:S.out.h)});
+$('oh').addEventListener('change',()=>{const v=+$('oh').value*PER[unit()];if(!(v>0))return showSize();setSize(locked()?v*S.w/S.h||v*S.out.w/S.out.h:S.out.w,v)});
+$('lock').addEventListener('click',()=>{$('lock').setAttribute('aria-pressed',!locked());if(locked()&&S.w)setSize(S.out.w,S.out.w*S.h/S.w)});
+$('unit').addEventListener('change',()=>{showSize();if(S.layers.length)S.svg=buildSvg(true)});
+$('sizeBox').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b||!S.img)return;const k=+b.dataset.k;
+  if(k===1)resetSize();else setSize(S.out.w*k,S.out.h*k)});
 function syncTol(){$('tolO').textContent=$('tol').value;$('tolRow').style.display=$('rmbg').checked?'':'none'}
 $('rmbg').addEventListener('change',()=>{$('bgNote').hidden=true;syncTol();schedule()});
 $('tol').addEventListener('input',()=>{syncTol();schedule(350)});
